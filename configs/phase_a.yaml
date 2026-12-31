@@ -1,0 +1,34 @@
+action: inspect
+project:
+  name: time-series-ssl-benchmark
+  output_dir: results/phase_a
+  data_root: data/raw/UCI HAR Dataset
+  split_seed: 2026
+  validation_fraction: 0.2
+  seeds: [17, 29, 43]
+  label_fractions: [0.01, 0.10, 1.0]
+
+model:
+  channels: 9
+  classes: 6
+  embedding_dim: 128
+  projection_dim: 64
+
+training:
+  device: auto
+  deterministic: true
+  batch_size: 64
+  lr: 0.001
+  weight_decay: 0.0001
+  supervised_epochs: 25
+  ssl_epochs: 35
+  downstream_epochs: 25
+  early_stopping_patience: 6
+  jitter_std: 0.025
+  scaling_std: 0.05
+  temperature: 0.2
+
+tracking:
+  mlflow_enabled: false
+  uri: file:./mlruns
+  experiment_name: time-series-ssl-phase-a
