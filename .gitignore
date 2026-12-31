@@ -231,7 +231,6 @@ __marimo__/
 /data/raw/
 /data/interim/
 /data/processed/
-/results/phase_a/
 /mlruns/
 /checkpoints/
 /outputs/
