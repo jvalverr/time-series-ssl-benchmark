@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+# Project-specific local datasets and experiment artifacts
+/data/raw/
+/data/interim/
+/data/processed/
+/results/phase_a/
+/mlruns/
+/checkpoints/
+/outputs/
+*.pt
+*.pth
+*.ckpt
+*.onnx
