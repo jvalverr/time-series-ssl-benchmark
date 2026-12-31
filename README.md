@@ -1,24 +1,64 @@
 # Time-Series SSL Benchmark
 
-**Self-supervised representation learning for multivariate time series — evaluated like an ML engineering system.**
+**Self-supervised representation learning for multivariate time series, built and evaluated as a machine learning engineering project.**
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB) ![PyTorch](https://img.shields.io/badge/PyTorch-Deep%20Learning-EE4C2C) ![Stage%201](https://img.shields.io/badge/Stage%201-Phase%20A%20validation-227C62) ![Tests](https://img.shields.io/badge/Tests-8%20passed-227C62)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)
+![PyTorch](https://img.shields.io/badge/PyTorch-Deep%20Learning-EE4C2C)
+![Stage 1](https://img.shields.io/badge/Stage%201-Phase%20A%20validated-227C62)
+![Tests](https://img.shields.io/badge/Tests-8%20passed-227C62)
 
-**Does pretraining on unlabeled time series produce better representations than training a classifier from scratch? If so, when does the improvement justify the extra training?**
+This repository studies a practical and important question:
 
-Time-Series SSL Benchmark answers this question through controlled experiments on real sensor data, matched labeled-data budgets, inspectable PyTorch implementations, and reproducible evaluation. The project deliberately connects **model development and research-grade benchmarking (Stage 1)** with **model serving and efficiency engineering (Stage 2)**.
+> **When does self-supervised pretraining actually help for time-series classification, especially when labeled data are limited?**
 
-> **Phase A finding — validation only:** With 10% of the available training labels, Temporal SimCLR followed by fine-tuning achieved **0.9858 macro-F1**, versus **0.9867** for a supervised CNN trained from scratch. Pretraining was much more valuable for *frozen representations*: the SSL linear probe achieved **0.9146**, compared with **0.2698** for a random encoder. This is evidence of useful learned features, **not evidence of consistently better end-to-end classification**.
+Many real-world systems continuously generate time series — wearables, smartphones, medical devices, industrial sensors, and monitoring platforms. In these settings, unlabeled signals are often abundant, while labels are costly, delayed, noisy, or scarce.
 
-## Stage 1 — Machine Learning
+Self-supervised learning (SSL) is attractive because it can learn useful representations from unlabeled data before a downstream supervised task is defined. But in practice, SSL adds engineering complexity and training cost, and it is not always clear whether it improves downstream performance enough to justify that cost.
 
-### The problem: labels are expensive; sensor data is not
+This project was created to evaluate that trade-off in a structured way: first through **controlled machine learning experiments**, then through **production-oriented serving and efficiency evaluation**.
 
-Wearables, smartphones, and industrial monitoring systems continuously generate multichannel temporal signals. Building predictive models from these streams is straightforward when high-quality annotations are abundant. In practice, collecting and validating labels may require human effort, domain experts, or constrained observation conditions. Self-supervised learning (SSL) offers a possible alternative: learn an encoder from unlabeled signals, then adapt it using a smaller labeled subset.
+---
 
-But an SSL model can also cost more to train, learn the wrong invariances, or offer little benefit over a well-tuned supervised baseline. **The engineering decision is therefore not whether SSL can be implemented, but under which data and deployment constraints it is worth using.**
+## What this project is trying to answer
 
-We investigate three questions in the first stage: **(1)** Does SSL improve classification with fewer labels? **(2)** Are frozen SSL representations more informative than random features? **(3)** Do the findings hold across learning objectives, participants, and signal domains?
+The central objective is not to “prove that SSL wins”.  
+The goal is to understand:
+
+- when SSL improves downstream classification,
+- when it mainly helps as a representation learner,
+- when a supervised baseline is already strong enough,
+- and how these findings evolve across different time-series domains.
+
+This makes the project useful both as a **research benchmark** and as an **engineering portfolio artifact**.
+
+---
+
+## Project structure and roadmap
+
+The repository is organized in **two stages**.
+
+### Stage 1 — Machine Learning
+
+Stage 1 focuses on model development, controlled evaluation, and reproducible experimentation.
+
+It is divided into three phases:
+
+- **Phase A — First SSL Benchmark**  
+  Build the initial benchmark on a compact and interpretable dataset. Compare supervised learning, self-supervised pretraining, linear probing, and fine-tuning under different labeled-data budgets.
+
+- **Phase B — Comparative SSL Research**  
+  Extend the benchmark with additional SSL objectives such as masked reconstruction and TS2Vec, and run ablations on augmentations, model capacity, and representation size.
+
+- **Phase C — Cross-Domain Generalization**  
+  Test whether the conclusions from Phase A generalize to other signal domains, including biomedical time series and heterogeneous classification datasets.
+
+### Stage 2 — API and Docker
+
+Stage 2 turns validated models into deployable inference components.  
+This includes packaging selected models behind a FastAPI service, containerizing them with Docker, and benchmarking inference efficiency.
+
+---
+
 
 ### Datasets: a deliberate progression
 
@@ -32,11 +72,19 @@ The benchmark starts with a compact, interpretable sensor task, then extends to 
 
 Only **UCI HAR** is used in the results below. PTB-XL and UEA/UCR are planned extensions; no results are claimed for them.
 
+
+
 ### Phase A: recognizing human activity from raw time series
 
-The first prediction task is simple to explain and technically revealing: given **2.56 seconds of inertial signals**, predict whether a person is **walking, walking upstairs, walking downstairs, sitting, standing, or laying**.
+Phase A uses the **[UCI Human Activity Recognition (UCI HAR) dataset](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones)**, collected from **30 volunteers** carrying a smartphone while performing six activities: **walking, walking upstairs, walking downstairs, sitting, standing, and laying**. The dataset provides **10,299 overlapping windows** of inertial measurements, originally sampled at **50 Hz**. Each window spans **2.56 seconds**, or **128 time steps**.
 
-We train on the **original nine channels** (body acceleration, body angular velocity, and total acceleration along the x/y/z axes), not the dataset's 561 precomputed features. The neural input has shape **`[batch, 9, 128]`**, and the target is one of six activity classes. This forces the neural models to learn temporal representations from the observations rather than benefit from previously engineered features.
+Our task is to predict the activity directly from the sensor streams. We work with the **nine original time-series channels**: body acceleration, body gyroscope (angular velocity), and total acceleration on the x, y, and z axes. Neural models receive a tensor shaped **`[batch, 9, 128]`** rather than the dataset's 561 precomputed features. This makes representation learning part of the actual prediction pipeline, not simply classification over handcrafted inputs.
+
+The plot below shows one **training window after training-set-based standardization**. The three displayed accelerometer channels are only a subset of the nine channels used by the models. Each signal carries temporal variation that the encoder must transform into a useful feature representation.
+
+![Example standardized UCI HAR training window](results/phase_a/eda/training_example.png)
+
+*Figure 1 — Real UCI HAR training window generated by the Phase A EDA workflow. This illustrates the input signal, not a model prediction or performance result.*
 
 #### What the data inspection revealed
 
@@ -50,9 +98,9 @@ The original dataset separates participants into training and test groups. We fu
 
 All six classes appear in the training and validation partitions. The least frequent training class is **walking downstairs (748 windows)**; the most frequent is **laying (1,056)**. The smaller validation partition contains between **238 and 351 windows per class**. These counts motivate reporting **macro-F1**, which weights classes equally.
 
-![Training and validation activity distribution](docs/assets/phase_a_activity_distribution.png)
+![Training and validation activity distribution](results/phase_a/eda/class_distribution.png)
 
-*Figure 1 — Class counts from the participant-disjoint Phase A data inspection. These are dataset observations, not model predictions.*
+*Figure 2 — Class counts from the participant-disjoint Phase A data inspection. These are dataset observations, not model predictions.*
 
 ### Methodology: isolate the value of pretraining
 
@@ -84,9 +132,9 @@ The benchmark completed **three seeds × three labeled-data budgets × five appr
 | Random encoder + linear probe | 0.1787 ± 0.0506 | 0.2698 ± 0.0892 | 0.8692 ± 0.0203 |
 | Statistical features + logistic regression | 0.8214 ± 0.0255 | 0.9045 ± 0.0168 | 0.8926 ± 0.0000 |
 
-![Phase A validation macro-F1 across labeled-data budgets](docs/assets/phase_a_label_efficiency.png)
+![Phase A validation macro-F1 across labeled-data budgets](results/phase_a/label_efficiency_validation.png)
 
-*Figure 2 — Label efficiency on participant-disjoint validation. The figure shows observed means, not statistical significance.*
+*Figure 3 — Label efficiency on participant-disjoint validation. The figure shows observed means, not statistical significance.*
 
 **What the numbers mean.** With **1% labels**, the supervised CNN exceeds SSL fine-tuning by **0.0527 macro-F1** on average; pretraining does not rescue the lowest-label setting. With **10% labels**, the observed fine-tuning scores are nearly identical (**0.9867** supervised versus **0.9858** SSL). With **100%**, SSL is ahead by only **0.0020**. None of these comparisons supports a claim that SSL consistently improves end-to-end performance.
 
@@ -94,9 +142,9 @@ The contrastive encoder does, however, learn informative representations. At **1
 
 The observed scores also reflect validation-driven checkpoint selection and only **five validation participants**. They are useful for model development, but cannot establish statistical significance, a universal advantage, or deployment performance. The original test partition remains unused.
 
-See the [complete Phase A validation report](docs/results/phase_a_validation_report.md) for every reported method/budget mean and paired difference.
+See the [complete Phase A validation report](results/phase_a/validation_report.md) for every reported method/budget mean and paired difference.
 
-### What comes next in Stage 1
+### Beyond Phase A
 
 **Phase B — Comparative SSL** adds masked-reconstruction pretraining and TS2Vec, then studies augmentations, representation dimensions, model capacity, and variance across seeds. The goal is to understand *why* different SSL objectives help or fail, not just compare peak metrics.
 
@@ -124,39 +172,46 @@ src/timeseries_ssl/
   cli.py           # Command-line workflow
 ```
 
-Experiment configuration lives in **`configs/phase_a.yaml`**. Automated checks use **pytest** and GitHub Actions; local run artifacts include split metadata, label-subset manifests, checkpoints, and validation scores. Reviewed summary assets live in **`docs/`**, while large downloaded datasets and generated checkpoints remain local.
+Experiment configuration lives in **`configs/phase_a.yaml`**. Automated checks use **pytest** and GitHub Actions; local run artifacts include split metadata, label-subset manifests, checkpoints, and validation scores. The generated EDA figures and benchmark plot linked above come directly from **`results/phase_a/`**. Only reviewed figures and the validation report should be versioned; raw data, checkpoints, and transient logs remain local.
 
-### Reproduce Phase A
+### Reproduce the benchmark
 
-Run the following from the repository root **inside your existing Python environment** (Python 3.10+):
+Want to explore the sensor data or check the results on your own machine? The workflow is intentionally straightforward: **verify the code, inspect the dataset, run the experiments, and generate the report**. Everything runs locally; no cloud services or Docker setup are needed for Stage 1.
+
+Use Python 3.10+ and the Python environment you normally use for development. From the repository root, install the package **once** in editable mode, together with its declared development dependencies:
 
 ```bash
-# Install this package in editable mode and resolve its declared development dependencies.
-# This does not unconditionally upgrade unrelated installed packages.
 python -m pip install -e ".[dev]"
+```
 
-# Verify model, data, and pipeline tests.
+This installs or resolves the dependencies listed in `pyproject.toml`; it **does not indiscriminately upgrade** unrelated packages. Ordinary edits to the source code do not require reinstalling the editable package.
+
+First, run the automated checks. These use synthetic data, so the real dataset is not needed yet:
+
+```bash
 python -m pytest -q
+```
 
-# Download the original UCI HAR files to data/raw/ (not tracked by Git).
+Next, download the official UCI HAR dataset and inspect its training/validation split before starting any model training:
+
+```bash
 python scripts/download_uci_har.py
-
-# Inspect participant separation and class coverage.
 python -m timeseries_ssl.cli inspect --config configs/phase_a.yaml
-
-# Generate exploratory plots.
 python -m timeseries_ssl.cli eda --config configs/phase_a.yaml
+```
 
-# Run training and validation comparisons.
+The inspection reports window shapes, participant IDs, and class counts; the EDA command generates the example signal and class-distribution plots shown above. Finally, run the Phase A comparisons and generate their validation report:
+
+```bash
 python -m timeseries_ssl.cli benchmark --config configs/phase_a.yaml
-
-# Produce validation tables and figures.
 python -m timeseries_ssl.cli report --config configs/phase_a.yaml
 ```
 
-The default configuration selects **CUDA if available, otherwise CPU**; Apple MPS is **not automatically selected** by the current `device: auto` implementation. Downloaded UCI HAR data and generated checkpoints are **not distributed with this repository**.
+The run writes the validation scores to `results/phase_a/validation_runs.csv` and the summary to `results/phase_a/validation_report.md`. It does **not evaluate the original held-out test partition**. Data files and model checkpoints stay outside the published repository; selected generated figures and the reviewed report may be versioned to support this README.
 
-For full protocol details, see the [research plan](docs/research_plan.md), [methodology](docs/methodology.md), and [design decisions](docs/design_decisions.md).
+**Hardware:** The current `device: auto` configuration selects CUDA where available, otherwise CPU. Automatic Apple MPS selection is not implemented yet.
+
+More detail is available in the [research plan](docs/research_plan.md), [methodology](docs/methodology.md), and [design decisions](docs/design_decisions.md).
 
 ---
 
